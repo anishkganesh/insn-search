@@ -487,7 +487,7 @@
                 </span>`;
       }).join(', ');
       paperAbstract.textContent = p.abstract;
-      paperExtras.innerHTML = `citations: ${p.citations} | cited in: ${p.citedIn}`;
+      paperExtras.innerHTML = `citations: ${p.citations ?? 'n/a'} | cited in: ${p.citedIn ?? 'n/a'}`;
       similarList.innerHTML = '';
       if (p.similar && p.similar.length) {
         const label = document.createElement('div');

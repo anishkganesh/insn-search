@@ -1,0 +1,7 @@
+.env
+.venv/
+__pycache__/
+# Built on first run
+papers.json
+embeddings.npy
+faiss_index.bin
