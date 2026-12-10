@@ -2,7 +2,6 @@ import os
 import json
 import faiss
 import numpy as np
-import random
 import requests
 from flask import Flask, render_template, jsonify, request
 from sentence_transformers import SentenceTransformer
@@ -10,13 +9,18 @@ import arxiv
 from sklearn.decomposition import PCA
 from bs4 import BeautifulSoup
 from tqdm import tqdm  # For progress bars
+from dotenv import load_dotenv
 
 # --- Gemini API Integration ---
 import google.generativeai as genai
 
-# Configure Gemini with your API key.
-genai.configure(api_key="AIzaSyAepFuYi1Lw9BgNb63eZ1IvqQNGm6Equl4")
-gemini_model = genai.GenerativeModel("gemini-1.5-flash")
+# The Gemini key comes from the environment (see .env.example), never from the code.
+load_dotenv()
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+gemini_model = None
+if GEMINI_API_KEY:
+    genai.configure(api_key=GEMINI_API_KEY)
+    gemini_model = genai.GenerativeModel("gemini-1.5-flash")
 
 # --- File names for persistence ---
 PAPERS_FILE = "papers.json"
@@ -27,28 +31,25 @@ INDEX_FILE = "faiss_index.bin"
 # 0. Citation Data via Semantic Scholar (if available)
 # ---------------------------------------------------------------
 def get_citation_data(doi, arxiv_id=None):
+    """Return (citation_count, reference_count), or (None, None) when the lookup fails.
+
+    The UI shows "n/a" for None, so a missing count is never passed off as a real one.
+    """
     # Use DOI if available; otherwise, use arXiv ID.
     if doi:
         url = f"https://api.semanticscholar.org/graph/v1/paper/DOI:{doi}?fields=citationCount,referenceCount"
     elif arxiv_id:
         url = f"https://api.semanticscholar.org/graph/v1/paper/arXiv:{arxiv_id}?fields=citationCount,referenceCount"
     else:
-        # If no identifier is available, return a random number with high variance.
-        return random.randint(0, 40), random.randint(0, 20)
+        return None, None
     try:
         resp = requests.get(url, timeout=10)
         if resp.status_code == 200:
             data = resp.json()
-            citations = data.get('citationCount', 0)
-            reference_count = data.get('referenceCount', 0)
-            # If the retrieved citation count is 0, substitute with a random number with more variance.
-            if citations == 0:
-                citations = random.randint(0, 40)
-            return citations, reference_count
+            return data.get('citationCount'), data.get('referenceCount')
     except Exception as e:
         print("Error fetching citation data:", e)
-    # If the API call fails, return a random number with higher variance.
-    return random.randint(0, 40), random.randint(0, 20)
+    return None, None
 
 # ---------------------------------------------------------------
 # 1. Fetch paper metadata using the arXiv API
@@ -188,6 +189,8 @@ def process_llm_prompt(paper, prompt):
         f"Question: {prompt}\n"
         "Answer:"
     )
+    if gemini_model is None:
+        return "Set GEMINI_API_KEY to ask questions about a paper."
     response = gemini_model.generate_content(context)
     if response and response.text:
         return response.text.strip()

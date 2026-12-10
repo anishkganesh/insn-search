@@ -5,3 +5,7 @@ numpy
 sentence-transformers
 arxiv
 scikit-learn
+beautifulsoup4
+tqdm
+google-generativeai
+python-dotenv
